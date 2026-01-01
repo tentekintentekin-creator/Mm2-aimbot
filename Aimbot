@@ -1,0 +1,119 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- 1. ESP Logic (Highlighting the Murderer)
+local function updateESP()
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            -- Checking if the player is the Murderer (Holding or carrying a knife)
+            local backpack = player:FindFirstChild("Backpack")
+            local knife = player.Character:FindFirstChild("Knife") or (backpack and backpack:FindFirstChild("Knife"))
+            
+            if knife then
+                -- Create Red Highlight if it doesn't exist
+                if not player.Character:FindFirstChild("ESP_Highlight") then
+                    local highlight = Instance.new("Highlight")
+                    highlight.Name = "ESP_Highlight"
+                    highlight.FillColor = Color3.fromRGB(255, 0, 0) -- Red
+                    highlight.OutlineColor = Color3.fromRGB(255, 255, 255) -- White Outline
+                    highlight.Parent = player.Character
+                end
+            end
+        end
+    end
+end
+
+-- 2. Find Dropped Gun ESP
+local function findDroppedGun()
+    local gun = workspace:FindFirstChild("GunDrop")
+    if gun then
+        if not gun:FindFirstChild("GunESP") then
+            local selectionBox = Instance.new("SelectionBox")
+            selectionBox.Name = "GunESP"
+            selectionBox.Adornee = gun
+            selectionBox.Color3 = Color3.fromRGB(0, 255, 255) -- Cyan
+            selectionBox.LineThickness = 0.05
+            selectionBox.Parent = gun
+        end
+    end
+end
+
+-- 3. Advanced Vision Check (Checks every body part for visibility)
+local function getVisiblePart(character)
+    -- List of parts to check for visibility
+    local bodyParts = {
+        character:FindFirstChild("Head"),
+        character:FindFirstChild("HumanoidRootPart"),
+        character:FindFirstChild("LeftFoot"),
+        character:FindFirstChild("RightFoot"),
+        character:FindFirstChild("LeftHand"),
+        character:FindFirstChild("RightHand")
+    }
+
+    local rayParams = RaycastParams.new()
+    rayParams.FilterDescendantsInstances = {LocalPlayer.Character, Camera}
+    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+    for _, part in pairs(bodyParts) do
+        if part then
+            local origin = Camera.CFrame.Position
+            local destination = part.Position
+            local direction = (destination - origin)
+            
+            local result = workspace:Raycast(origin, direction, rayParams)
+            
+            -- If the ray hits nothing (clear path) or hits the target character part
+            if not result or result.Instance:IsDescendantOf(character) then
+                return part -- Returns the specific visible part (e.g., the foot)
+            end
+        end
+    end
+    return nil -- No part is visible
+end
+
+-- 4. GUI & Action Logic
+local screenGui = Instance.new("ScreenGui", LocalPlayer:WaitForChild("PlayerGui"))
+screenGui.Name = "MurdererHunterGUI"
+
+local shootBtn = Instance.new("TextButton", screenGui)
+shootBtn.Size = UDim2.new(0, 160, 0, 45)
+shootBtn.Position = UDim2.new(0.5, -80, 0.8, 0)
+shootBtn.Text = "Shoot Murderer"
+shootBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+shootBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+shootBtn.Font = Enum.Font.SourceSansBold
+shootBtn.TextSize = 18
+
+shootBtn.MouseButton1Click:Connect(function()
+    local targetFound = false
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local backpack = player:FindFirstChild("Backpack")
+            local isMurderer = player.Character:FindFirstChild("Knife") or (backpack and backpack:FindFirstChild("Knife"))
+            
+            if isMurderer then
+                local visiblePart = getVisiblePart(player.Character)
+                
+                if visiblePart then
+                    -- Aim at the specific visible part (even if it's just a foot)
+                    Camera.CFrame = CFrame.new(Camera.CFrame.Position, visiblePart.Position)
+                    print("Target Locked: " .. visiblePart.Name)
+                    targetFound = true
+                end
+            end
+        end
+    end
+    
+    if not targetFound then
+        print("Murderer is fully behind cover.")
+    end
+end)
+
+-- Heartbeat Loop for Real-time Updates
+RunService.Heartbeat:Connect(function()
+    updateESP()
+    findDroppedGun()
+end)
